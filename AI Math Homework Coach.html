@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Math Coach — Step-by-Step Solver</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { main: ['Outfit', 'sans-serif'] }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root {
+            --bg: #090910;
+            --card: #111120;
+            --card-alt: #16162a;
+            --accent: #e8993e;
+            --accent-dim: rgba(232,153,62,0.13);
+            --teal: #2dd4a8;
+            --teal-dim: rgba(45,212,168,0.1);
+            --blue: #5b8def;
+            --blue-dim: rgba(91,141,239,0.1);
+            --red: #f87171;
+            --text: #e6e6f0;
+            --muted: #5e5e78;
+            --dim: #3a3a52;
+            --border: #1e1e35;
+            --input-bg: #0c0c1a;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Subtle grid background — math graph paper feel */
+        body::after {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(255,255,255,0.012) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.012) 1px, transparent 1px);
+            background-size: 48px 48px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Ambient glow */
+        body::before {
+            content: '';
+            position: fixed;
+            top: -40%;
+            left: -30%;
+            width: 160%;
+            height: 180%;
+            background:
+                radial-gradient(ellipse at 25% 15%, rgba(232,153,62,0.045) 0%, transparent 55%),
+                radial-gradient(ellipse at 75% 85%, rgba(45,212,168,0.03) 0%, transparent 55%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Floating math symbols */
+        .float-sym {
+            position: fixed;
+            font-weight: 800;
+            color: rgba(232,153,62,0.04);
+            pointer-events: none;
+            z-index: 0;
+            animation: floatSym linear infinite;
+            user-select: none;
+        }
+        @keyframes floatSym {
+            0%   { transform: translateY(105vh) rotate(0deg); opacity: 0; }
+            6%   { opacity: 1; }
+            94%  { opacity: 1; }
+            100% { transform: translateY(-8vh) rotate(360deg); opacity: 0; }
+        }
+
+        /* Step card entrance */
+        .step-enter {
+            opacity: 0;
+            transform: translateY(14px) scale(0.98);
+            animation: stepSlideIn 0.4s ease-out forwards;
+        }
+        @keyframes stepSlideIn {
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        /* Result pop */
+        .result-pop {
+            opacity: 0;
+            transform: scale(0.88);
+            animation: resultBounce 0.55s cubic-bezier(0.175,0.885,0.32,1.275) forwards;
+        }
+        @keyframes resultBounce {
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        /* Input focus glow */
+        .input-glow {
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .input-glow:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-dim), 0 0 30px rgba(232,153,62,0.06);
+        }
+
+        /* Example chips */
+        .chip {
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+        .chip:hover {
+            background: var(--accent-dim);
+            border-color: var(--accent);
+            color: var(--accent);
+            transform: translateY(-1px);
+        }
+
+        /* Operation highlight in expression */
+        .hl {
+            color: var(--accent);
+            font-weight: 700;
+            background: var(--accent-dim);
+            padding: 1px 5px;
+            border-radius: 5px;
+        }
+
+        /* Step left-border colors by type */
+        .step-border-exp   { border-left: 3px solid var(--accent); }
+        .step-border-mul   { border-left: 3px solid var(--teal); }
+        .step-border-add   { border-left: 3px solid var(--blue); }
+
+        /* History item */
+        .hist-item {
+            transition: background 0.15s, border-color 0.15s;
+            cursor: pointer;
+        }
+        .hist-item:hover {
+            background: var(--card-alt);
+            border-color: var(--border);
+        }
+
+        /* Button press */
+        .btn-press { transition: transform 0.1s; }
+        .btn-press:active { transform: scale(0.96); }
+
+        /* Pulse indicator */
+        .pulse-dot { animation: pulseDot 2s ease-in-out infinite; }
+        @keyframes pulseDot {
+            0%,100% { opacity: 0.35; transform: scale(1); }
+            50%     { opacity: 1;    transform: scale(1.3); }
+        }
+
+        /* Success flash on input */
+        .flash-success { border-color: var(--teal) !important; box-shadow: 0 0 0 3px var(--teal-dim) !important; }
+        .flash-error   { border-color: var(--red)   !important; box-shadow: 0 0 0 3px rgba(248,113,113,0.15) !important; }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+        /* Reduce motion */
+        @media (prefers-reduced-motion: reduce) {
+            .float-sym, .step-enter, .result-pop, .pulse-dot { animation: none !important; opacity: 1 !important; transform: none !important; }
+            .chip:hover { transform: none; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="relative z-10 min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="pt-8 md:pt-10 pb-2 px-4 text-center">
+        <div class="flex items-center justify-center gap-3 mb-2">
+            <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-[#e8993e] to-[#c47218] flex items-center justify-center shadow-lg" style="box-shadow:0 4px 24px rgba(232,153,62,0.25)">
+                <i class="fas fa-square-root-variable text-white text-lg"></i>
+            </div>
+            <h1 class="text-3xl md:text-4xl font-black tracking-tight">
+                Math <span style="color:var(--accent)">Coach</span>
+            </h1>
+        </div>
+        <p class="text-sm md:text-base font-light" style="color:var(--muted)">
+            Step-by-step arithmetic — learn the process, not just the answer
+        </p>
+    </header>
+
+    <!-- Main -->
+    <main class="flex-1 w-full max-w-2xl mx-auto px-4 pt-6 pb-14">
+
+        <!-- Input -->
+        <section class="mb-6" aria-label="Problem input">
+            <div class="relative">
+                <input
+                    type="text"
+                    id="mathInput"
+                    class="input-glow w-full rounded-2xl px-5 py-4 pr-14 text-lg outline-none font-main"
+                    style="background:var(--input-bg);border:1.5px solid var(--border);color:var(--text)"
+                    placeholder="e.g. 2 + 3 × 4  or  (8 - 3) × 2"
+                    autocomplete="off" spellcheck="false"
+                    aria-label="Math expression"
+                >
+                <button
+                    id="solveBtn"
+                    class="btn-press absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-xl bg-gradient-to-br from-[#e8993e] to-[#c47218] text-white flex items-center justify-center hover:shadow-lg transition-shadow"
+                    style="box-shadow:0 2px 12px rgba(232,153,62,0.2)"
+                    aria-label="Solve"
+                >
+                    <i class="fas fa-arrow-right text-sm"></i>
+                </button>
+            </div>
+
+            <!-- Example chips -->
+            <div class="flex flex-wrap gap-2 mt-3" id="examplesWrap"></div>
+
+            <!-- Error -->
+            <div id="errorBox" class="mt-3 text-sm font-medium hidden" style="color:var(--red)">
+                <i class="fas fa-circle-exclamation mr-1"></i><span id="errorTxt"></span>
+            </div>
+        </section>
+
+        <!-- Solution area (hidden until solve) -->
+        <section id="solutionArea" class="hidden" aria-label="Solution">
+
+            <!-- Original problem -->
+            <div class="mb-4 p-4 rounded-xl" style="background:var(--card);border:1px solid var(--border)">
+                <div class="text-[10px] uppercase tracking-widest font-semibold mb-1" style="color:var(--dim)">Problem</div>
+                <div id="origExpr" class="text-xl font-bold tracking-tight" style="font-variant-numeric:tabular-nums"></div>
+            </div>
+
+            <!-- Steps -->
+            <div id="stepsWrap" class="space-y-3 mb-5"></div>
+
+            <!-- Result -->
+            <div id="resultCard" class="result-pop p-5 rounded-2xl" style="background:linear-gradient(135deg,rgba(45,212,168,0.07),rgba(45,212,168,0.02));border:1px solid rgba(45,212,168,0.18)">
+                <div class="flex items-center gap-2 mb-2">
+                    <i class="fas fa-check-circle" style="color:var(--teal)"></i>
+                    <span class="text-xs font-bold uppercase tracking-widest" style="color:var(--teal)">Answer</span>
+                </div>
+                <div id="resultVal" class="text-4xl md:text-5xl font-black tracking-tight" style="color:var(--teal);font-variant-numeric:tabular-nums"></div>
+            </div>
+        </section>
+
+        <!-- Empty state -->
+        <section id="emptyState" class="text-center py-16" aria-label="Placeholder">
+            <div class="w-20 h-20 mx-auto mb-5 rounded-2xl flex items-center justify-center" style="background:var(--card);border:1px solid var(--border)">
+                <i class="fas fa-calculator text-3xl" style="color:var(--dim)"></i>
+            </div>
+            <p class="text-lg font-light" style="color:var(--dim)">Enter a math problem above to get started</p>
+            <p class="text-sm mt-1" style="color:#2a2a40">Supports  +  −  ×  ÷  ^  %  and parentheses</p>
+        </section>
+
+        <!-- PEMDAS reference -->
+        <section class="mt-8 p-4 rounded-xl" style="background:var(--card);border:1px solid var(--border)" aria-label="PEMDAS reference">
+            <button id="pemdasBtn" class="w-full flex items-center justify-between text-left" aria-expanded="false">
+                <span class="flex items-center gap-2">
+                    <i class="fas fa-book-open text-sm" style="color:var(--accent)"></i>
+                    <span class="text-xs font-bold uppercase tracking-widest" style="color:var(--muted)">Order of Operations (PEMDAS)</span>
+                </span>
+                <i id="pemdasChev" class="fas fa-chevron-down text-[10px] transition-transform duration-200" style="color:var(--dim)"></i>
+            </button>
+            <div id="pemdasBody" class="hidden mt-4 space-y-2.5">
+                <div class="flex items-center gap-3">
+                    <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold" style="background:var(--accent-dim);color:var(--accent)">P</span>
+                    <span class="text-sm" style="color:var(--muted)"><strong style="color:var(--text)">Parentheses</strong> — Solve inside ( ) first</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold" style="background:var(--accent-dim);color:var(--accent)">E</span>
+                    <span class="text-sm" style="color:var(--muted)"><strong style="color:var(--text)">Exponents</strong> — Powers like 2^3</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold" style="background:var(--teal-dim);color:var(--teal)">MD</span>
+                    <span class="text-sm" style="color:var(--muted)"><strong style="color:var(--text)">Multiply &amp; Divide</strong> — Left to right</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold" style="background:var(--blue-dim);color:var(--blue)">AS</span>
+                    <span class="text-sm" style="color:var(--muted)"><strong style="color:var(--text)">Add &amp; Subtract</strong> — Left to right</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- History -->
+        <section id="histSection" class="mt-8 hidden" aria-label="History">
+            <div class="flex items-center justify-between mb-3">
+                <span class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full pulse-dot" style="background:var(--accent)"></span>
+                    <span class="text-xs font-bold uppercase tracking-widest" style="color:var(--muted)">History</span>
+                </span>
+                <button id="clearHist" class="text-xs transition-colors" style="color:var(--dim)" onmouseover="this.style.color='var(--red)'" onmouseout="this.style.color='var(--dim)'">
+                    <i class="fas fa-trash-alt mr-1"></i>Clear
+                </button>
+            </div>
+            <div id="histList" class="space-y-2"></div>
+        </section>
+
+    </main>
+
+    <footer class="text-center py-4 text-[11px]" style="color:#1e1e30">
+        Math Coach — Learn step by step
+    </footer>
+</div>
+
+<script>
+/* ============================================================
+   MATH SOLVER ENGINE
+   ============================================================ */
+
+// Normalize special characters → ASCII operators
+function normalizeExpr(s) {
+    return s.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/\s+/g,' ');
+}
+
+// Tokenize a math expression string into an array of token objects
+function tokenize(raw) {
+    const expr = normalizeExpr(raw);
+    const tokens = [];
+    let i = 0;
+
+    while (i < expr.length) {
+        const ch = expr[i];
+        if (ch === ' ') { i++; continue; }
+
+        // Number (integer or decimal)
+        if ('0123456789.'.includes(ch)) {
+            let num = '';
+            let dots = 0;
+            while (i < expr.length && ('0123456789.'.includes(expr[i]))) {
+                if (expr[i] === '.') dots++;
+                num += expr[i]; i++;
+            }
+            if (dots > 1) return { error: 'Invalid number: ' + num };
+            const val = parseFloat(num);
+            if (isNaN(val)) return { error: 'Invalid number: ' + num };
+            tokens.push({ type: 'num', value: val });
+        }
+        // Operator
+        else if ('+-*/%^'.includes(ch)) {
+            tokens.push({ type: 'op', value: ch }); i++;
+        }
+        // Parentheses
+        else if (ch === '(') { tokens.push({ type: 'lp' }); i++; }
+        else if (ch === ')') { tokens.push({ type: 'rp' }); i++; }
+        else { i++; } // skip unknown characters
+    }
+
+    return tokens;
+}
+
+// Post-process: convert unary minus into negative numbers or -1*
+function processUnary(tokens) {
+    if (tokens.error) return tokens;
+    const out = [];
+    for (let i = 0; i < tokens.length; i++) {
+        const t = tokens[i];
+        if (t.type === 'op' && t.value === '-') {
+            const prev = out.length ? out[out.length - 1] : null;
+            // Unary if at start, or after operator/lparen
+            if (!prev || prev.type === 'op' || prev.type === 'lp') {
+                const next = i + 1 < tokens.length ? tokens[i + 1] : null;
+                if (next && next.type === 'num') {
+                    out.push({ type: 'num', value: -next.value });
+                    i++; // skip the number we consumed
+                } else if (next && next.type === 'lp') {
+                    // -(expr) → -1 * (expr)
+                    out.push({ type: 'num', value: -1 });
+                    out.push({ type: 'op', value: '*' });
+                } else {
+                    return { error: 'Invalid use of minus sign' };
+                }
+            } else {
+                out.push(t);
+            }
+        } else {
+            out.push(t);
+        }
+    }
+    return out;
+}
+
+// Insert implicit multiplication: 2(3)→2*(3), )2→)*2, )(→)*(
+function insertImplicitMul(tokens) {
+    if (tokens.error) return tokens;
+    const out = [];
+    for (let i = 0; i < tokens.length; i++) {
+        out.push(tokens[i]);
+        if (i < tokens.length - 1) {
+            const c = tokens[i], n = tokens[i + 1];
+            if ((c.type === 'num' && n.type === 'lp') ||
+                (c.type === 'rp' && n.type === 'num') ||
+                (c.type === 'rp' && n.type === 'lp')) {
+                out.push({ type: 'op', value: '*' });
+            }
+        }
+    }
+    return out;
+}
+
+// Validate parentheses balance
+function validParens(tokens) {
+    let d = 0;
+    for (const t of tokens) {
+        if (t.type === 'lp') d++;
+        if (t.type === 'rp') d--;
+        if (d < 0) return false;
+    }
+    return d === 0;
+}
+
+// Find innermost matching parentheses (first complete pair from left)
+function innerParens(tokens) {
+    let lastOpen = -1;
+    for (let i = 0; i < tokens.length; i++) {
+        if (tokens[i].type === 'lp') lastOpen = i;
+        else if (tokens[i].type === 'rp') {
+            if (lastOpen === -1) return null;
+            return { s: lastOpen, e: i };
+        }
+    }
+    return null;
+}
+
+// Find the highest-precedence operator in a flat token array
+function highestOp(tokens) {
+    // Priority 1: ^ (exponents)
+    for (let i = 0; i < tokens.length; i++)
+        if (tokens[i].type === 'op' && tokens[i].value === '^') return i;
+    // Priority 2: * / %
+    for (let i = 0; i < tokens.length; i++)
+        if (tokens[i].type === 'op' && '*/%'.includes(tokens[i].value)) return i;
+    // Priority 3: + -
+    for (let i = 0; i < tokens.length; i++)
+        if (tokens[i].type === 'op' && '+-'.includes(tokens[i].value)) return i;
+    return -1;
+}
+
+// Arithmetic
+function calc(a, op, b) {
+    switch (op) {
+        case '+': return a + b;
+        case '-': return a - b;
+        case '*': return a * b;
+        case '/': return b === 0 ? null : a / b;
+        case '%': return b === 0 ? null : a % b;
+        case '^': return Math.pow(a, b);
+        default:  return null;
+    }
+}
+
+// Display symbol mapping
+function sym(op) {
+    return { '*':'×', '/':'÷', '%':'%', '^':'^', '+':'+', '-':'−' }[op] || op;
+}
+
+// PEMDAS category label
+function pemdasLabel(op) {
+    if (op === '^') return 'Exponents';
+    if ('*/%'.includes(op)) return 'Multiply / Divide';
+    return 'Add / Subtract';
+}
+
+// Step border class by operator type
+function stepBorderCls(op) {
+    if (op === '^') return 'step-border-exp';
+    if ('*/%'.includes(op)) return 'step-border-mul';
+    return 'step-border-add';
+}
+
+// Format number nicely
+function fmt(n) {
+    if (!isFinite(n)) return n > 0 ? 'Infinity' : '-Infinity';
+    if (isNaN(n)) return 'Undefined';
+    if (Number.isInteger(n) && Math.abs(n) < 1e15) return n.toString();
+    const s = parseFloat(n.toPrecision(12)).toString();
+    return s;
+}
+
+// Tokens → readable string
+function toStr(tokens) {
+    return tokens.map(t => {
+        if (t.type === 'num') return fmt(t.value);
+        if (t.type === 'op') return ' ' + sym(t.value) + ' ';
+        if (t.type === 'lp') return '(';
+        if (t.type === 'rp') return ')';
+        return '';
+    }).join('');
+}
+
+// Remove redundant ( number ) wrappers
+function stripParens(tokens) {
+    let changed = true;
+    while (changed) {
+        changed = false;
+        for (let i = 0; i < tokens.length - 2; i++) {
+            if (tokens[i].type === 'lp' && tokens[i+1].type === 'num' && tokens[i+2].type === 'rp') {
+                tokens.splice(i, 3, { type: 'num', value: tokens[i+1].value });
+                changed = true;
+                break;
+            }
+        }
+    }
+    return tokens;
+}
+
+// Build HTML with the operation portion highlighted
+function highlightHTML(tokens, opIdx) {
+    return tokens.map((t, i) => {
+        const hl = (i >= opIdx - 1 && i <= opIdx + 1) ? 'hl' : '';
+        let txt;
+        if (t.type === 'num') txt = fmt(t.value);
+        else if (t.type === 'op') txt = ' ' + sym(t.value) + ' ';
+        else if (t.type === 'lp') txt = '(';
+        else if (t.type === 'rp') txt = ')';
+        else txt = '';
+        return hl ? `<span class="${hl}">${txt}</span>` : txt;
+    }).join('');
+}
+
+// ── Main solver ──
+function solve(raw) {
+    if (!raw || !raw.trim()) return { error: 'Please enter a math problem' };
+
+    let tokens = tokenize(raw);
+    if (tokens.error) return { error: tokens.error };
+    tokens = processUnary(tokens);
+    if (tokens.error) return { error: tokens.error };
+    tokens = insertImplicitMul(tokens);
+    if (tokens.error) return { error: tokens.error };
+    if (tokens.length === 0) return { error: 'No valid expression found' };
+    if (!validParens(tokens)) return { error: 'Mismatched parentheses — check your ( and )' };
+
+    // Already a single number
+    if (tokens.length === 1 && tokens[0].type === 'num') {
+        return { result: tokens[0].value, steps: [], original: raw.trim() };
+    }
+
+    const steps = [];
+    let cur = tokens.map(t => ({ ...t }));
+    let n = 0;
+    const MAX = 80;
+
+    while (n < MAX) {
+        cur = stripParens(cur);
+        if (cur.length === 1 && cur[0].type === 'num') break;
+
+        const p = innerParens(cur);
+        let search, off;
+        if (p) { search = cur.slice(p.s + 1, p.e); off = p.s + 1; }
+        else   { search = cur; off = 0; }
+
+        const li = highestOp(search);
+        if (li === -1) return { error: 'Could not parse — check for missing operators between numbers' };
+
+        const ai = off + li; // absolute index in cur
+        const lt = cur[ai - 1], ot = cur[ai], rt = cur[ai + 1];
+        if (!lt || lt.type !== 'num' || !rt || rt.type !== 'num') {
+            return { error: 'Invalid expression — check your syntax' };
+        }
+
+        const res = calc(lt.value, ot.value, rt.value);
+        if (res === null) return { error: 'Cannot divide by zero' };
+        if (!isFinite(res)) return { error: 'Result is too large or undefined' };
+
+        n++;
+        const beforeHTML = highlightHTML(cur, ai);
+        cur.splice(ai - 1, 3, { type: 'num', value: res });
+        const afterStr = toStr(cur);
+        const inP = p ? ' (inside parentheses)' : '';
+
+        steps.push({
+            n,
+            desc: `${fmt(lt.value)} ${sym(ot.value)} ${fmt(rt.value)} = ${fmt(res)}`,
+            beforeHTML,
+            afterStr,
+            label: pemdasLabel(ot.value) + inP,
+            borderCls: stepBorderCls(ot.value)
+        });
+    }
+
+    if (n >= MAX) return { error: 'Expression is too complex for step-by-step solving' };
+
+    const finalVal = (cur.length === 1 && cur[0].type === 'num') ? cur[0].value : NaN;
+    return { result: finalVal, steps, original: raw.trim() };
+}
+
+
+/* ============================================================
+   UI CONTROLLER
+   ============================================================ */
+
+const EXAMPLES = [
+    '2 + 3 × 4',
+    '(8 - 3) × 2 + 1',
+    '12 ÷ 4 + 5 × 3',
+    '2 ^ 3 + 4 × (10 - 6)',
+    '15 % 4 + (20 - 8) ÷ 2',
+    '-3 + 7 × 2',
+    '2(3 + 4) - 5',
+    '(2 + 3)(4 - 1)',
+];
+
+let history = [];
+
+// DOM refs
+const $input     = document.getElementById('mathInput');
+const $solveBtn  = document.getElementById('solveBtn');
+const $errorBox  = document.getElementById('errorBox');
+const $errorTxt  = document.getElementById('errorTxt');
+const $solArea   = document.getElementById('solutionArea');
+const $origExpr  = document.getElementById('origExpr');
+const $stepsWrap = document.getElementById('stepsWrap');
+const $resultCard= document.getElementById('resultCard');
+const $resultVal = document.getElementById('resultVal');
+const $empty     = document.getElementById('emptyState');
+const $exWrap    = document.getElementById('examplesWrap');
+const $histSec   = document.getElementById('histSection');
+const $histList  = document.getElementById('histList');
+const $clearHist = document.getElementById('clearHist');
+const $pemdasBtn = document.getElementById('pemdasBtn');
+const $pemdasBody= document.getElementById('pemdasBody');
+const $pemdasChev= document.getElementById('pemdasChev');
+
+// Render example chips
+function renderExamples() {
+    $exWrap.innerHTML = EXAMPLES.map(e =>
+        `<button class="chip px-3 py-1.5 rounded-lg text-xs font-medium" style="border:1px solid var(--border);color:var(--muted);background:transparent" data-e="${e}">${e}</button>`
+    ).join('');
+    $exWrap.querySelectorAll('.chip').forEach(b => {
+        b.addEventListener('click', () => {
+            $input.value = b.dataset.e;
+            $input.focus();
+            hideErr();
+            doSolve();
+        });
+    });
+}
+
+function showErr(msg) {
+    $errorTxt.textContent = msg;
+    $errorBox.classList.remove('hidden');
+    flashInput('error');
+}
+function hideErr() { $errorBox.classList.add('hidden'); }
+
+// Brief border flash on input
+function flashInput(type) {
+    const cls = type === 'success' ? 'flash-success' : 'flash-error';
+    $input.classList.add(cls);
+    setTimeout(() => $input.classList.remove(cls), 600);
+}
+
+// Render solution
+function renderSolution(data) {
+    $empty.classList.add('hidden');
+    $solArea.classList.remove('hidden');
+    $origExpr.textContent = data.original;
+
+    $stepsWrap.innerHTML = '';
+
+    if (data.steps.length === 0) {
+        const d = document.createElement('div');
+        d.className = 'step-enter text-sm italic';
+        d.style.cssText = 'color:var(--muted);animation-delay:0.1s';
+        d.textContent = 'This is already a single number.';
+        $stepsWrap.appendChild(d);
+    } else {
+        data.steps.forEach((s, i) => {
+            const d = document.createElement('div');
+            d.className = 'step-enter';
+            d.style.animationDelay = (i * 0.15) + 's';
+            d.innerHTML = `
+                <div class="p-4 rounded-xl ${s.borderCls}" style="background:var(--card)">
+                    <div class="flex items-start gap-3">
+                        <div class="flex-shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold mt-0.5"
+                             style="background:var(--accent-dim);color:var(--accent)">
+                            ${s.n}
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="text-sm font-semibold mb-1.5" style="color:var(--text)">${s.desc}</div>
+                            <div class="text-sm leading-relaxed mb-2" style="font-variant-numeric:tabular-nums">${s.beforeHTML}</div>
+                            <div class="flex items-center gap-2 text-xs" style="color:var(--dim)">
+                                <i class="fas fa-arrow-right text-[10px]" style="color:var(--border)"></i>
+                                <span style="color:var(--muted)">${s.afterStr}</span>
+                            </div>
+                            <div class="mt-2 text-xs italic" style="color:var(--dim)">
+                                <i class="fas fa-lightbulb mr-1" style="color:var(--border)"></i>${s.label}
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+            $stepsWrap.appendChild(d);
+        });
+    }
+
+    // Re-trigger result animation
+    $resultCard.classList.remove('result-pop');
+    void $resultCard.offsetWidth;
+    $resultCard.classList.add('result-pop');
+    $resultVal.textContent = fmt(data.result);
+}
+
+// History
+function addHistory(expr, result) {
+    history.unshift({ expr, result, t: Date.now() });
+    if (history.length > 30) history.pop();
+    renderHistory();
+}
+function renderHistory() {
+    if (!history.length) { $histSec.classList.add('hidden'); return; }
+    $histSec.classList.remove('hidden');
+    $histList.innerHTML = history.map((h, i) => `
+        <button class="hist-item w-full text-left p-3 rounded-xl flex items-center justify-between gap-3"
+                style="background:var(--card);border:1px solid transparent" data-i="${i}">
+            <div class="min-w-0">
+                <div class="text-sm truncate font-mono" style="color:var(--muted)">${h.expr}</div>
+                <div class="text-xs mt-0.5" style="color:var(--dim)">= ${fmt(h.result)}</div>
+            </div>
+            <i class="fas fa-redo text-[10px] flex-shrink-0" style="color:var(--dim)"></i>
+        </button>
+    `).join('');
+    $histList.querySelectorAll('.hist-item').forEach(b => {
+        b.addEventListener('click', () => {
+            const idx = parseInt(b.dataset.i);
+            $input.value = history[idx].expr;
+            $input.focus();
+            hideErr();
+            doSolve();
+        });
+    });
+}
+
+// Main solve action
+function doSolve() {
+    hideErr();
+    const expr = $input.value.trim();
+    if (!expr) { showErr('Please enter a math problem'); return; }
+
+    const data = solve(expr);
+    if (data.error) {
+        showErr(data.error);
+        $solArea.classList.add('hidden');
+        $empty.classList.remove('hidden');
+        return;
+    }
+
+    renderSolution(data);
+    addHistory(expr, data.result);
+    flashInput('success');
+}
+
+// Event listeners
+ $solveBtn.addEventListener('click', doSolve);
+ $input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSolve(); } });
+ $input.addEventListener('input', hideErr);
+ $clearHist.addEventListener('click', () => { history = []; renderHistory(); });
+ $pemdasBtn.addEventListener('click', () => {
+    const open = !$pemdasBody.classList.contains('hidden');
+    $pemdasBody.classList.toggle('hidden');
+    $pemdasChev.style.transform = open ? 'rotate(0)' : 'rotate(180deg)';
+    $pemdasBtn.setAttribute('aria-expanded', !open);
+});
+
+// Floating background symbols
+(function createFloaters() {
+    const syms = ['+','−','×','÷','=','^','%','(',')','π','∑','√','∞','∫','Δ','θ'];
+    for (let i = 0; i < 20; i++) {
+        const el = document.createElement('div');
+        el.className = 'float-sym';
+        el.textContent = syms[i % syms.length];
+        el.style.left = (Math.random() * 96 + 2) + '%';
+        el.style.fontSize = (1.4 + Math.random() * 2.8) + 'rem';
+        el.style.animationDuration = (20 + Math.random() * 28) + 's';
+        el.style.animationDelay = (Math.random() * 22) + 's';
+        document.body.appendChild(el);
+    }
+})();
+
+// Init
+renderExamples();
+renderHistory();
+ $input.focus();
+</script>
+</body>
+</html>
